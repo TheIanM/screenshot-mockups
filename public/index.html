@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Screenshot Mockups</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <aside id="sidebar">
+    <h1>Screenshot Mockups</h1>
+
+    <section>
+      <h2>Screenshot</h2>
+      <div id="dropzone">
+        <span>Drop a PNG / JPEG screenshot here</span>
+        <span class="or">or</span>
+        <button id="browseBtn" type="button">Browse…</button>
+      </div>
+      <input type="file" id="fileInput" accept="image/png,image/jpeg" hidden>
+      <p id="msg" class="msg"></p>
+    </section>
+
+    <section>
+      <h2>Device</h2>
+      <label>Family
+        <select id="familySel"></select>
+      </label>
+      <label>Model
+        <select id="modelSel"></select>
+      </label>
+      <label>Finish
+        <select id="variantSel"></select>
+      </label>
+      <span class="lbl">Orientation</span>
+      <div class="seg" id="orientSeg">
+        <button type="button" data-o="portrait" class="active">Portrait</button>
+        <button type="button" data-o="landscape">Landscape</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Background</h2>
+      <div id="swatches"></div>
+      <label class="inline">
+        <input type="checkbox" id="bgOverrideChk">
+        Custom color
+      </label>
+      <input type="color" id="bgOverrideColor" value="#d7dfe9" disabled>
+    </section>
+
+    <section>
+      <h2>Text overlay <span class="hint">(optional)</span></h2>
+      <input type="text" id="textInput" placeholder="Add a caption…" maxlength="80">
+      <div class="seg" id="textPosSeg">
+        <button type="button" data-p="above" class="active">Above</button>
+        <button type="button" data-p="below">Below</button>
+      </div>
+      <label class="slider">Size
+        <input type="range" id="textSize" min="2" max="10" step="0.5" value="4.5">
+      </label>
+      <label class="inline">
+        <input type="checkbox" id="textAutoColor" checked>
+        Auto color
+      </label>
+      <input type="color" id="textColor" value="#3a4353" disabled>
+    </section>
+
+    <section>
+      <h2>Export</h2>
+      <label>Preset
+        <select id="presetSel"></select>
+      </label>
+      <div id="customSize" hidden>
+        <input type="number" id="customW" min="16" max="6000" value="1290">
+        <span>×</span>
+        <input type="number" id="customH" min="16" max="6000" value="2796">
+      </div>
+      <button id="exportBtn" type="button" class="primary">Export PNG</button>
+    </section>
+  </aside>
+
+  <section id="stage">
+    <canvas id="preview"></canvas>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

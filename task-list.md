@@ -1,0 +1,46 @@
+# Task List — Screenshot Mockups web app
+
+Goal: internal web app that composites an uploaded screenshot into a device
+frame over an auto-generated minimalist background (colors from the screenshot),
+with optional text overlay, exported at App Store Connect resolutions.
+Zero dependencies: Node static server + client-side Canvas.
+
+## Steps
+
+- [x] 1. New git repo (`git init`) + task branch `screenshot-mockups-app`,
+      `.gitignore`, `README.md` → verify: `git branch --show-current`
+- [x] 2. Verified frame transparency: all sampled frames have alpha 0 at
+      center (transparent screen window). Bonus: flood-fill screen rects equal
+      each device's native screenshot resolution (iPhone 16: 1179×2556,
+      17 Pro Max: 1320×2868, iPad Air 13": 2048×2732, Watch 46mm: 416×496),
+      so screenshots composite 1:1.
+- [x] 3. `server.js` verified: `node --check`, 134 frames in manifest,
+      PNG serving 200, path traversal guarded (404).
+- [x] 4. UI + composite pipeline verified in-browser (IAB): upload through
+      real file-input path, manifest-driven pickers, flood-fill detection
+      matches Node-side reference exactly.
+- [x] 5. Palette extraction picks dominant colors correctly (test image:
+      indigo #346cca, white cards #f6f6f6, coral accent #ff6f61 all found);
+      Mist / Glow / Duo variants render.
+- [x] 6. Optional text overlay: caption renders above/below device,
+      auto-derived dark color or manual, shrink-to-fit, included in export.
+- [x] 7. Export verified: PNG written at exact preset dimensions
+      (1320×2868 confirmed with `file`); custom W×H supported.
+- [x] 8. End-to-end browser test done; committed on task branch.
+
+## Decisions / notes
+
+- Frames have transparent screen windows; screenshot is drawn BEHIND the
+  frame. Detection is runtime (flood fill from center, alpha < 16), cached
+  per frame URL; fallback scans center lines.
+- Screen window corner radius is measured from the frame's alpha at detection
+  time (single row scan, circle-equation solve). The screenshot is clipped to
+  that rounded shape — required because the frame assets have soft
+  semi-transparent edges that a square screenshot edge would bleed through.
+- Drop shadow is cast from a window-shaped offscreen block, not a square
+  rect — square casters poked past the device silhouette at the corners.
+- Screenshot is outset ~4px so its edges hide under the opaque bezel (no
+  background-colored hairlines at the window edge).
+- HEIC uploads unsupported by browsers → UI warns, README documents.
+- One screenshot at a time; batch processing is a possible follow-up.
+- Repo has no remote; user decides when to add one / merge to main.
