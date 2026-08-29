@@ -19,10 +19,13 @@ const PRESETS = [
 const DEFAULT_BASE = '#8aa2c8';
 
 const state = {
-  frame: null,      // { img, w, h, screenRect: {x,y,w,h}, url }
-  screenshot: null, // { img, w, h, name }
-  palette: [],      // hex strings, dominant first
+  frame: null,      // { img, w, h, screenRect: {x,y,w,h,radius}, url }
+  screenshot: null, // active queue item's image: { img, w, h, name }
+  palette: [],      // hex strings, dominant first (active screenshot's)
+  queue: [],        // { img, w, h, name, thumb, palette }
+  activeIdx: -1,
   orientation: 'portrait',
+  deviceSizePct: 78,
   bg: { variant: 0, override: false, color: '#d7dfe9' },
   text: { value: '', pos: 'above', sizePct: 4.5, autoColor: true, color: '#3a4353' },
 };
@@ -31,12 +34,15 @@ const $ = (id) => document.getElementById(id);
 const els = {
   familySel: $('familySel'), modelSel: $('modelSel'), variantSel: $('variantSel'),
   orientSeg: $('orientSeg'), dropzone: $('dropzone'), browseBtn: $('browseBtn'),
-  fileInput: $('fileInput'), msg: $('msg'), swatches: $('swatches'),
+  browseFolderBtn: $('browseFolderBtn'), folderInput: $('folderInput'),
+  fileInput: $('fileInput'), msg: $('msg'), queue: $('queue'), swatches: $('swatches'),
   bgOverrideChk: $('bgOverrideChk'), bgOverrideColor: $('bgOverrideColor'),
+  deviceSize: $('deviceSize'), rescanBtn: $('rescanBtn'),
   textInput: $('textInput'), textPosSeg: $('textPosSeg'), textSize: $('textSize'),
   textAutoColor: $('textAutoColor'), textColor: $('textColor'),
   presetSel: $('presetSel'), customSize: $('customSize'),
   customW: $('customW'), customH: $('customH'), exportBtn: $('exportBtn'),
+  copyBtn: $('copyBtn'), exportAllBtn: $('exportAllBtn'),
   preview: $('preview'),
 };
 
@@ -93,17 +99,80 @@ function currentVariant() {
   return currentModel()?.variants.find((v) => v.url === url);
 }
 
+/* ---------- settings memory (localStorage) ---------- */
+
+const SAVE_KEY = 'mockup-settings-v1';
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      family: els.familySel.value,
+      model: els.modelSel.value,
+      variantUrl: els.variantSel.value,
+      orientation: state.orientation,
+      bg: state.bg,
+      text: state.text,
+      deviceSizePct: state.deviceSizePct,
+      preset: els.presetSel.value,
+      customW: els.customW.value,
+      customH: els.customH.value,
+    }));
+  } catch { /* private mode etc. — settings just won't persist */ }
+}
+
+// Restore state + control values before the pickers are built; returns the
+// saved family/model/variant so init() can try to reselect them.
+function applySavedSettings() {
+  let s;
+  try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; }
+  if (!s) return null;
+  if (s.bg && [0, 1, 2].includes(s.bg.variant)) state.bg = { ...state.bg, ...s.bg };
+  if (s.text) state.text = { ...state.text, ...s.text };
+  if (s.deviceSizePct >= 60 && s.deviceSizePct <= 100) state.deviceSizePct = s.deviceSizePct;
+  if (s.orientation === 'portrait' || s.orientation === 'landscape') {
+    state.orientation = s.orientation;
+    setOrientationSeg(s.orientation);
+  }
+  els.textInput.value = state.text.value || '';
+  els.textSize.value = state.text.sizePct;
+  els.textAutoColor.checked = state.text.autoColor;
+  els.textColor.disabled = !state.text.autoColor;
+  els.textColor.value = state.text.color;
+  els.bgOverrideChk.checked = !!state.bg.override;
+  els.bgOverrideColor.disabled = !state.bg.override;
+  els.bgOverrideColor.value = state.bg.color;
+  els.deviceSize.value = state.deviceSizePct;
+  if (s.preset && [...els.presetSel.options].some((o) => o.value === s.preset)) {
+    els.presetSel.value = s.preset;
+    els.customSize.hidden = s.preset !== 'custom';
+  }
+  if (s.customW) els.customW.value = s.customW;
+  if (s.customH) els.customH.value = s.customH;
+  return s;
+}
+
+/* ---------- init ---------- */
+
 async function init() {
   manifest = (await (await fetch('/api/frames')).json()).families;
-  for (const f of manifest) {
-    els.familySel.append(new Option(f.name, f.name));
-  }
-  fillModels();
-  buildVariantOptions();
   buildPresets();
+  const saved = applySavedSettings();
+  fillFamilies();
+  if (saved?.family && manifest.some((f) => f.name === saved.family)) els.familySel.value = saved.family;
+  fillModels();
+  if (saved?.model && currentFamily()?.models.some((m) => m.name === saved.model)) els.modelSel.value = saved.model;
+  buildVariantOptions();
+  if (saved?.variantUrl && [...els.variantSel.options].some((o) => o.value === saved.variantUrl)) {
+    els.variantSel.value = saved.variantUrl;
+  }
   buildSwatches();
   loadVariant();
   renderPreview();
+}
+
+function fillFamilies() {
+  els.familySel.innerHTML = '';
+  for (const f of manifest) els.familySel.append(new Option(f.name, f.name));
 }
 
 function fillModels() {
@@ -146,16 +215,47 @@ els.familySel.addEventListener('change', () => {
   buildVariantOptions();
   loadVariant();
   renderPreview();
+  saveSettings();
 });
 els.modelSel.addEventListener('change', () => {
   buildVariantOptions();
   loadVariant();
   renderPreview();
+  saveSettings();
 });
-els.variantSel.addEventListener('change', () => { loadVariant(); renderPreview(); });
+els.variantSel.addEventListener('change', () => { loadVariant(); renderPreview(); saveSettings(); });
 els.orientSeg.addEventListener('click', (e) => {
   const o = e.target.dataset?.o;
   if (o) setOrientation(o);
+  saveSettings();
+});
+els.deviceSize.addEventListener('input', () => {
+  state.deviceSizePct = +els.deviceSize.value;
+  renderPreview();
+  saveSettings();
+});
+// Re-walk frames/ without a server restart, keeping the current selection
+// where the frame still exists.
+els.rescanBtn.addEventListener('click', async () => {
+  els.rescanBtn.disabled = true;
+  msg('Rescanning frames…');
+  try {
+    manifest = (await (await fetch('/api/rescan')).json()).families;
+    const keepF = els.familySel.value, keepM = els.modelSel.value, keepV = els.variantSel.value;
+    fillFamilies();
+    if (manifest.some((f) => f.name === keepF)) els.familySel.value = keepF;
+    fillModels();
+    if (currentFamily()?.models.some((m) => m.name === keepM)) els.modelSel.value = keepM;
+    buildVariantOptions();
+    if ([...els.variantSel.options].some((o) => o.value === keepV)) els.variantSel.value = keepV;
+    loadVariant();
+    renderPreview();
+    const n = manifest.reduce((a, f) => a + f.models.reduce((b, m) => b + m.variants.length, 0), 0);
+    msg(`Frames rescanned — ${n} found`, 'ok');
+  } catch {
+    msg('Rescan failed — is the server running?', 'error');
+  }
+  els.rescanBtn.disabled = false;
 });
 
 /* ---------- frame loading + screen detection ---------- */
@@ -270,33 +370,7 @@ function saneRect(x, y, rw, rh, w, h, areaFrac) {
   return ok ? { x, y, w: rw, h: rh } : null;
 }
 
-/* ---------- screenshot upload + palette ---------- */
-
-function loadScreenshot(file) {
-  if (!file) return;
-  const isHeic = /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name);
-  if (isHeic) {
-    msg("HEIC can't be decoded by browsers — export the screenshot as PNG or JPEG first.", 'error');
-    return;
-  }
-  if (!/image\/(png|jpeg)/.test(file.type)) {
-    msg('Please use a PNG or JPEG screenshot.', 'error');
-    return;
-  }
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = () => {
-    state.screenshot = { img, w: img.naturalWidth, h: img.naturalHeight, name: file.name };
-    state.palette = extractPalette(img);
-    msg(`Loaded ${file.name}`, 'ok');
-    // Match frame orientation to the screenshot unless the model has no such frames.
-    const want = img.naturalHeight >= img.naturalWidth ? 'portrait' : 'landscape';
-    if (want !== state.orientation) setOrientation(want);
-    else renderPreview();
-  };
-  img.onerror = () => msg('Could not decode that image.', 'error');
-  img.src = url;
-}
+/* ---------- palette extraction ---------- */
 
 // Downscale to 48x48, bucket pixels at 4 bits/channel, weight saturated
 // colors up and near-white/near-black down, merge near-duplicates.
@@ -331,15 +405,104 @@ function extractPalette(img) {
   return out;
 }
 
+/* ---------- screenshot queue ---------- */
+
+// Load image files into the queue (PNG/JPEG only — browsers can't decode
+// anything else, e.g. HEIC). The first item added to an empty queue becomes
+// active and sets the frame orientation to match its aspect.
+async function addFiles(fileList) {
+  if (!fileList || !fileList.length) return;
+  const files = [...fileList].filter((f) => /image\/(png|jpeg)/.test(f.type));
+  const skipped = fileList.length - files.length;
+  if (!files.length) {
+    msg('No PNG/JPEG files found — other formats (e.g. HEIC) are skipped.', 'error');
+    return;
+  }
+  const items = (await Promise.all([...files].map(loadQueueItem))).filter(Boolean);
+  const wasEmpty = state.queue.length === 0;
+  state.queue.push(...items);
+  msg(
+    `Added ${items.length} screenshot${items.length === 1 ? '' : 's'}` +
+    (skipped ? ` — skipped ${skipped} unsupported` : ''),
+    skipped ? 'error' : 'ok'
+  );
+  if (wasEmpty) {
+    setActive(0);
+    const want = items[0].h >= items[0].w ? 'portrait' : 'landscape';
+    if (want !== state.orientation) setOrientation(want); // reloads frame + renders
+  }
+  buildQueueUI();
+  renderPreview();
+  saveSettings();
+}
+
+function loadQueueItem(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () =>
+      resolve({ img, w: img.naturalWidth, h: img.naturalHeight, name: file.name, thumb: url, palette: extractPalette(img) });
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  });
+}
+
+function setActive(i) {
+  state.activeIdx = i;
+  const it = state.queue[i];
+  state.screenshot = it ? { img: it.img, w: it.w, h: it.h, name: it.name } : null;
+  state.palette = it ? it.palette : [];
+  buildQueueUI();
+  renderPreview();
+}
+
+function removeItem(i) {
+  URL.revokeObjectURL(state.queue[i].thumb);
+  state.queue.splice(i, 1);
+  if (!state.queue.length) {
+    state.activeIdx = -1;
+    state.screenshot = null;
+    state.palette = [];
+  } else if (i <= state.activeIdx) {
+    state.activeIdx = Math.max(0, state.activeIdx - 1);
+  }
+  setActive(state.activeIdx);
+}
+
+function buildQueueUI() {
+  els.queue.innerHTML = '';
+  state.queue.forEach((it, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'qitem' + (i === state.activeIdx ? ' active' : '');
+    b.title = it.name;
+    const img = document.createElement('img');
+    img.src = it.thumb;
+    b.append(img);
+    b.addEventListener('click', () => setActive(i));
+    const x = document.createElement('span');
+    x.className = 'x';
+    x.textContent = '×';
+    x.title = 'Remove';
+    x.addEventListener('click', (e) => { e.stopPropagation(); removeItem(i); });
+    b.append(x);
+    els.queue.append(b);
+  });
+  els.exportAllBtn.hidden = state.queue.length < 2;
+  els.exportAllBtn.textContent = `Export all (${state.queue.length})`;
+}
+
 els.browseBtn.addEventListener('click', () => els.fileInput.click());
-els.fileInput.addEventListener('change', () => loadScreenshot(els.fileInput.files[0]));
+els.browseFolderBtn.addEventListener('click', () => els.folderInput.click());
+els.fileInput.addEventListener('change', () => { addFiles(els.fileInput.files); els.fileInput.value = ''; });
+els.folderInput.addEventListener('change', () => { addFiles(els.folderInput.files); els.folderInput.value = ''; });
 for (const zone of [els.dropzone, $('stage')]) {
   zone.addEventListener('dragover', (e) => { e.preventDefault(); els.dropzone.classList.add('drag'); });
   zone.addEventListener('dragleave', () => els.dropzone.classList.remove('drag'));
   zone.addEventListener('drop', (e) => {
     e.preventDefault();
     els.dropzone.classList.remove('drag');
-    loadScreenshot(e.dataTransfer.files[0]);
+    addFiles(e.dataTransfer.files);
   });
 }
 
@@ -392,6 +555,7 @@ function buildSwatches() {
       state.bg.variant = i;
       for (const o of els.swatches.children) o.classList.toggle('active', o === b);
       renderPreview();
+      saveSettings();
     });
     els.swatches.append(b);
   });
@@ -401,10 +565,12 @@ els.bgOverrideChk.addEventListener('change', () => {
   state.bg.override = els.bgOverrideChk.checked;
   els.bgOverrideColor.disabled = !state.bg.override;
   renderPreview();
+  saveSettings();
 });
 els.bgOverrideColor.addEventListener('input', () => {
   state.bg.color = els.bgOverrideColor.value;
   renderPreview();
+  saveSettings();
 });
 
 /* ---------- text overlay ---------- */
@@ -417,6 +583,7 @@ function autoTextColor() {
 els.textInput.addEventListener('input', () => {
   state.text.value = els.textInput.value;
   renderPreview();
+  saveSettings();
 });
 els.textPosSeg.addEventListener('click', (e) => {
   const p = e.target.dataset?.p;
@@ -424,19 +591,23 @@ els.textPosSeg.addEventListener('click', (e) => {
   state.text.pos = p;
   for (const b of els.textPosSeg.children) b.classList.toggle('active', b.dataset.p === p);
   renderPreview();
+  saveSettings();
 });
 els.textSize.addEventListener('input', () => {
   state.text.sizePct = +els.textSize.value;
   renderPreview();
+  saveSettings();
 });
 els.textAutoColor.addEventListener('change', () => {
   state.text.autoColor = els.textAutoColor.checked;
   els.textColor.disabled = !state.text.autoColor;
   renderPreview();
+  saveSettings();
 });
 els.textColor.addEventListener('input', () => {
   state.text.color = els.textColor.value;
   renderPreview();
+  saveSettings();
 });
 
 function drawText(ctx, W, y, fontSize) {
@@ -519,12 +690,13 @@ function renderComposite(ctx, W, H) {
     return;
   }
   const margin = Math.max(W, H) * 0.07;
-  // Fit the device: scale from the screen rect's long side, then clamp so the
-  // whole frame body (plus text block) stays inside the margins.
+  // Full-fit scale for the device, then the user's size slider (100% = fills
+  // the margins exactly). Scale derives from the screen rect's long side,
+  // clamped so the whole frame body (plus text block) stays inside.
   const availLong = Math.max(W, H) - 2 * margin - textBlock;
   const screenLong = Math.max(f.screenRect.w, f.screenRect.h);
   const scale = Math.min(
-    availLong / screenLong,
+    (availLong / screenLong) * (state.deviceSizePct / 100),
     (W - 2 * margin) / f.w,
     (H - 2 * margin - textBlock) / f.h
   );
@@ -567,29 +739,74 @@ function buildPresets() {
   });
 }
 
+function renderExportCanvas() {
+  const { w, h } = exportDims();
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  renderComposite(c.getContext('2d'), w, h);
+  return c;
+}
+
+function mockupFilename(w, h) {
+  const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'frame';
+  const parts = ['mockup', slug(currentModel()?.name || '')];
+  if (state.screenshot) parts.push(slug(state.screenshot.name.replace(/\.(png|jpe?g)$/i, '')));
+  else parts.push(slug(currentVariant()?.label || ''));
+  return `${parts.join('-')}-${w}x${h}.png`;
+}
+
+function downloadCanvas(c, filename) {
+  c.toBlob((blob) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, 'image/png');
+}
+
 els.presetSel.addEventListener('change', () => {
   els.customSize.hidden = els.presetSel.value !== 'custom';
   renderPreview();
+  saveSettings();
 });
 for (const input of [els.customW, els.customH]) {
-  input.addEventListener('input', () => { if (els.presetSel.value === 'custom') renderPreview(); });
+  input.addEventListener('input', () => {
+    if (els.presetSel.value === 'custom') renderPreview();
+    saveSettings();
+  });
 }
 
 els.exportBtn.addEventListener('click', () => {
   const { w, h } = exportDims();
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  renderComposite(c.getContext('2d'), w, h);
-  c.toBlob((blob) => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'frame';
-    const v = currentVariant();
-    a.download = `mockup-${slug(currentModel()?.name || '')}-${slug(v?.label || '')}-${w}x${h}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    msg(`Exported ${w}×${h} PNG`, 'ok');
-  }, 'image/png');
+  downloadCanvas(renderExportCanvas(), mockupFilename(w, h));
+  msg(`Exported ${w}×${h} PNG`, 'ok');
+});
+
+// One download per queued screenshot; settings stay locked while each
+// screenshot's own colors drive the background. A small delay between
+// downloads so browsers treat them as separate files.
+els.exportAllBtn.addEventListener('click', async () => {
+  const { w, h } = exportDims();
+  els.exportAllBtn.disabled = true;
+  for (let i = 0; i < state.queue.length; i++) {
+    setActive(i);
+    downloadCanvas(renderExportCanvas(), mockupFilename(w, h));
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  els.exportAllBtn.disabled = false;
+  msg(`Exported ${state.queue.length} PNGs at ${w}×${h}`, 'ok');
+});
+
+els.copyBtn.addEventListener('click', async () => {
+  try {
+    const blob = await new Promise((r) => renderExportCanvas().toBlob(r, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    msg('Copied PNG to clipboard', 'ok');
+  } catch {
+    msg('Copy failed — use Export PNG instead.', 'error');
+  }
 });
 
 init();

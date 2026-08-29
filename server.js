@@ -78,7 +78,7 @@ function buildManifest() {
   return { families };
 }
 
-const MANIFEST = buildManifest();
+let MANIFEST = buildManifest();
 
 function send(res, code, body, type) {
   res.writeHead(code, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) });
@@ -96,6 +96,14 @@ const server = http.createServer((req, res) => {
   const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
 
   if (url === '/api/frames') {
+    return send(res, 200, JSON.stringify(MANIFEST), MIME['.json']);
+  }
+
+  // Re-walk frames/ (new PNGs dropped in are picked up without a restart).
+  if (url === '/api/rescan') {
+    MANIFEST = buildManifest();
+    console.log('Frames rescanned:', MANIFEST.families.reduce(
+      (n, f) => n + f.models.reduce((m, mod) => m + mod.variants.length, 0), 0), 'frames');
     return send(res, 200, JSON.stringify(MANIFEST), MIME['.json']);
   }
 

@@ -28,6 +28,27 @@ Zero dependencies: Node static server + client-side Canvas.
       (1320×2868 confirmed with `file`); custom W×H supported.
 - [x] 8. End-to-end browser test done; committed on task branch.
 
+## Round 2 (batch + QoL)
+
+- [x] Batch mode: multi-file input + folder browse (`webkitdirectory`) +
+      multi-file drop; queue filmstrip (activate / remove); Export all
+      renders each item at full preset size with settings locked — each
+      screenshot's own palette still drives its background. Verified: 3-item
+      queue, per-item export canvases at 1320×2868 with distinct screen
+      pixels, orientation stays locked while switching items.
+- [x] Device-size slider (60–100%, default 78 = fit*0.78). Verified: device
+      top edge moves between 60% and 100%.
+- [x] localStorage settings memory (`mockup-settings-v1`): family/model/
+      variant/orientation/bg/text/device size/preset/custom size. Verified:
+      caption + slider + preset survive a reload. Queue contents are not
+      persisted (files can't be re-read without IndexedDB — deliberate skip).
+- [x] Copy PNG button (ClipboardItem). Verified API path + graceful error
+      path; automation context denies clipboard write ("Document is not
+      focused") — expected to work in a focused real browser.
+- [x] Rescan frames folder button (`/api/rescan` re-walks frames/, preserves
+      current selection where frames still exist). Verified: 134 frames,
+      selection kept.
+
 ## Decisions / notes
 
 - Frames have transparent screen windows; screenshot is drawn BEHIND the

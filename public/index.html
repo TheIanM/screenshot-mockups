@@ -14,11 +14,16 @@
     <section>
       <h2>Screenshot</h2>
       <div id="dropzone">
-        <span>Drop a PNG / JPEG screenshot here</span>
+        <span>Drop PNG / JPEG screenshots here</span>
         <span class="or">or</span>
-        <button id="browseBtn" type="button">Browse…</button>
+        <span class="row">
+          <button id="browseBtn" type="button">Browse…</button>
+          <button id="browseFolderBtn" type="button">Folder…</button>
+        </span>
       </div>
-      <input type="file" id="fileInput" accept="image/png,image/jpeg" hidden>
+      <input type="file" id="fileInput" accept="image/png,image/jpeg" multiple hidden>
+      <input type="file" id="folderInput" webkitdirectory multiple hidden>
+      <div id="queue"></div>
       <p id="msg" class="msg"></p>
     </section>
 
@@ -38,6 +43,10 @@
         <button type="button" data-o="portrait" class="active">Portrait</button>
         <button type="button" data-o="landscape">Landscape</button>
       </div>
+      <label class="slider">Size
+        <input type="range" id="deviceSize" min="60" max="100" step="1" value="78">
+      </label>
+      <button id="rescanBtn" type="button" class="mini">Rescan frames folder</button>
     </section>
 
     <section>
@@ -78,6 +87,10 @@
         <input type="number" id="customH" min="16" max="6000" value="2796">
       </div>
       <button id="exportBtn" type="button" class="primary">Export PNG</button>
+      <div class="row">
+        <button id="copyBtn" type="button">Copy PNG</button>
+        <button id="exportAllBtn" type="button" hidden>Export all</button>
+      </div>
     </section>
   </aside>
 
