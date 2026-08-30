@@ -26,6 +26,7 @@ const state = {
   activeIdx: -1,
   orientation: 'portrait',
   deviceSizePct: 78,
+  varyFrames: false,
   bg: { variant: 0, override: false, color: '#d7dfe9' },
   text: { value: '', pos: 'above', sizePct: 4.5, autoColor: true, color: '#3a4353' },
 };
@@ -36,6 +37,7 @@ const els = {
   orientSeg: $('orientSeg'), dropzone: $('dropzone'), browseBtn: $('browseBtn'),
   browseFolderBtn: $('browseFolderBtn'), folderInput: $('folderInput'),
   fileInput: $('fileInput'), msg: $('msg'), queue: $('queue'), swatches: $('swatches'),
+  varyFramesChk: $('varyFramesChk'),
   bgOverrideChk: $('bgOverrideChk'), bgOverrideColor: $('bgOverrideColor'),
   deviceSize: $('deviceSize'), rescanBtn: $('rescanBtn'),
   textInput: $('textInput'), textPosSeg: $('textPosSeg'), textSize: $('textSize'),
@@ -113,6 +115,7 @@ function saveSettings() {
       bg: state.bg,
       text: state.text,
       deviceSizePct: state.deviceSizePct,
+      varyFrames: state.varyFrames,
       preset: els.presetSel.value,
       customW: els.customW.value,
       customH: els.customH.value,
@@ -129,6 +132,10 @@ function applySavedSettings() {
   if (s.bg && [0, 1, 2].includes(s.bg.variant)) state.bg = { ...state.bg, ...s.bg };
   if (s.text) state.text = { ...state.text, ...s.text };
   if (s.deviceSizePct >= 60 && s.deviceSizePct <= 100) state.deviceSizePct = s.deviceSizePct;
+  if (typeof s.varyFrames === 'boolean') {
+    state.varyFrames = s.varyFrames;
+    els.varyFramesChk.checked = s.varyFrames;
+  }
   if (s.orientation === 'portrait' || s.orientation === 'landscape') {
     state.orientation = s.orientation;
     setOrientationSeg(s.orientation);
@@ -180,15 +187,19 @@ function fillModels() {
   for (const m of currentFamily()?.models || []) els.modelSel.append(new Option(m.name, m.name));
 }
 
-// Variant list filtered by orientation; if the model has no frames in the
-// chosen orientation (e.g. watch + landscape), fall back to all and correct
-// the orientation toggle.
-function buildVariantOptions() {
+// The variant dropdown's list for the current model+orientation — also the
+// assignment order for "vary frame colour per screenshot".
+function orderedVariants() {
   const model = currentModel();
-  if (!model) return;
-  let variants = model.variants.filter((v) => v.orientation === state.orientation);
-  if (!variants.length) {
-    variants = model.variants;
+  if (!model) return [];
+  const matching = model.variants.filter((v) => v.orientation === state.orientation);
+  return matching.length ? matching : model.variants;
+}
+
+function buildVariantOptions() {
+  if (!currentModel()) return;
+  const variants = orderedVariants();
+  if (!variants.some((v) => v.orientation === state.orientation)) {
     setOrientationSeg(variants[0].orientation);
     state.orientation = variants[0].orientation;
   }
@@ -196,6 +207,16 @@ function buildVariantOptions() {
   els.variantSel.innerHTML = '';
   for (const v of variants) els.variantSel.append(new Option(v.label, v.url));
   if ([...els.variantSel.options].some((o) => o.value === prev)) els.variantSel.value = prev;
+}
+
+// Vary mode: queue item i gets the selected finish, then the following ones
+// in dropdown order, cycling. Vary off: everything uses the selected finish.
+function variantForItem(i) {
+  if (!state.varyFrames) return currentVariant();
+  const list = orderedVariants();
+  if (!list.length) return currentVariant();
+  const start = list.findIndex((v) => v.url === els.variantSel.value);
+  return list[(start === -1 ? 0 : start + i) % list.length];
 }
 
 function setOrientationSeg(o) {
@@ -234,6 +255,11 @@ els.deviceSize.addEventListener('input', () => {
   renderPreview();
   saveSettings();
 });
+els.varyFramesChk.addEventListener('change', () => {
+  state.varyFrames = els.varyFramesChk.checked;
+  renderPreview();
+  saveSettings();
+});
 // Re-walk frames/ without a server restart, keeping the current selection
 // where the frame still exists.
 els.rescanBtn.addEventListener('click', async () => {
@@ -262,22 +288,50 @@ els.rescanBtn.addEventListener('click', async () => {
 
 const rectCache = new Map(); // frame url -> screen rect
 
-function loadVariant() {
+// Frame cache: url -> { img, w, h, screenRect, url }. Each frame is fetched
+// and analyzed once; batch mode with varied colours reuses these.
+const frameCache = new Map();
+const frameWaiters = new Map(); // url -> pending callbacks
+
+function getFrame(url) {
+  const hit = frameCache.get(url);
+  if (hit) return Promise.resolve(hit);
+  let waiters = frameWaiters.get(url);
+  if (!waiters) {
+    waiters = [];
+    frameWaiters.set(url, waiters);
+    const img = new Image();
+    img.onload = () => {
+      const f = {
+        img,
+        w: img.naturalWidth,
+        h: img.naturalHeight,
+        screenRect: detectScreenRect(img, url),
+        url,
+      };
+      frameCache.set(url, f);
+      frameWaiters.delete(url);
+      for (const cb of waiters) cb(f);
+    };
+    img.onerror = () => {
+      frameWaiters.delete(url);
+      for (const cb of waiters) cb(null);
+    };
+    img.src = url;
+  }
+  return new Promise((resolve) => waiters.push(resolve));
+}
+
+async function loadVariant() {
   const v = currentVariant();
   if (!v) return;
-  const img = new Image();
-  img.onload = () => {
-    state.frame = {
-      img,
-      w: img.naturalWidth,
-      h: img.naturalHeight,
-      screenRect: detectScreenRect(img, v.url),
-      url: v.url,
-    };
+  const f = await getFrame(v.url);
+  if (f) {
+    state.frame = f;
     renderPreview();
-  };
-  img.onerror = () => msg('Could not load frame: ' + v.url, 'error');
-  img.src = v.url;
+  } else {
+    msg('Could not load frame: ' + v.url, 'error');
+  }
 }
 
 // The screen window is the large transparent region containing the image
@@ -679,12 +733,12 @@ function roundedRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function renderComposite(ctx, W, H) {
+function renderComposite(ctx, W, H, frame = state.frame) {
   drawBackground(ctx, W, H);
   const txt = state.text.value.trim();
   const fontSize = Math.max(W, H) * (state.text.sizePct / 100);
   const textBlock = txt ? fontSize * 1.1 + fontSize * 0.9 : 0; // text height + gap
-  const f = state.frame;
+  const f = frame;
   if (!f) {
     if (txt) drawText(ctx, W, fontSize * 1.1 + (H - fontSize) / 2, fontSize);
     return;
@@ -725,12 +779,19 @@ function exportDims() {
   return { w, h };
 }
 
-function renderPreview() {
+async function renderPreview() {
   const { w, h } = exportDims();
   const k = Math.min(1, 1000 / Math.max(w, h));
   els.preview.width = Math.round(w * k);
   els.preview.height = Math.round(h * k);
-  renderComposite(els.preview.getContext('2d'), els.preview.width, els.preview.height);
+  // Vary mode: the preview shows the active item's assigned colour (falls
+  // back to the selected finish until that frame has loaded).
+  let frame = state.frame;
+  if (state.varyFrames && state.activeIdx >= 0) {
+    const v = variantForItem(state.activeIdx);
+    if (v) frame = (await getFrame(v.url)) || state.frame;
+  }
+  renderComposite(els.preview.getContext('2d'), els.preview.width, els.preview.height, frame);
 }
 
 function buildPresets() {
@@ -739,18 +800,19 @@ function buildPresets() {
   });
 }
 
-function renderExportCanvas() {
+function renderExportCanvas(frame = state.frame) {
   const { w, h } = exportDims();
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  renderComposite(c.getContext('2d'), w, h);
+  renderComposite(c.getContext('2d'), w, h, frame);
   return c;
 }
 
-function mockupFilename(w, h) {
+function mockupFilename(w, h, variant) {
   const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'frame';
   const parts = ['mockup', slug(currentModel()?.name || '')];
+  if (variant) parts.push(slug(variant.label)); // vary mode: colour in the filename
   if (state.screenshot) parts.push(slug(state.screenshot.name.replace(/\.(png|jpe?g)$/i, '')));
   else parts.push(slug(currentVariant()?.label || ''));
   return `${parts.join('-')}-${w}x${h}.png`;
@@ -785,14 +847,21 @@ els.exportBtn.addEventListener('click', () => {
 });
 
 // One download per queued screenshot; settings stay locked while each
-// screenshot's own colors drive the background. A small delay between
-// downloads so browsers treat them as separate files.
+// screenshot's own colors drive the background. With vary mode on, each item
+// also gets its own frame colour. Small delay between downloads so browsers
+// treat them as separate files.
 els.exportAllBtn.addEventListener('click', async () => {
   const { w, h } = exportDims();
   els.exportAllBtn.disabled = true;
   for (let i = 0; i < state.queue.length; i++) {
     setActive(i);
-    downloadCanvas(renderExportCanvas(), mockupFilename(w, h));
+    let variant;
+    let frame = state.frame;
+    if (state.varyFrames) {
+      variant = variantForItem(i);
+      if (variant) frame = (await getFrame(variant.url)) || state.frame;
+    }
+    downloadCanvas(renderExportCanvas(frame), mockupFilename(w, h, variant));
     await new Promise((r) => setTimeout(r, 300));
   }
   els.exportAllBtn.disabled = false;

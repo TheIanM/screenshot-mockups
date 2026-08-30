@@ -49,6 +49,20 @@ Zero dependencies: Node static server + client-side Canvas.
       current selection where frames still exist). Verified: 134 frames,
       selection kept.
 
+## Round 3 (vary frame colour per screenshot)
+
+- [x] "Vary frame colour per screenshot" checkbox in Device section. When on,
+      queue item i gets the selected finish, then following finishes in
+      dropdown order, cycling (Black → Pink → Teal …). Off = fixed finish.
+      The Finish select picks the starting colour.
+- [x] Frame cache (`getFrame`, one load + screen detection per frame URL);
+      frame passed as a render param so preview and export can differ from
+      the dropdown selection.
+- [x] Preview is WYSIWYG per item: switching queue items shows the assigned
+      colour (verified rim pixels: gray/pink/teal). Export filenames include
+      the colour when vary is on (`mockup-iphone-16-pink-portrait-…`).
+- [x] Checkbox state persists in localStorage. Verified end-to-end.
+
 ## Decisions / notes
 
 - Frames have transparent screen windows; screenshot is drawn BEHIND the
