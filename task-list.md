@@ -63,6 +63,21 @@ Zero dependencies: Node static server + client-side Canvas.
       the colour when vary is on (`mockup-iphone-16-pink-portrait-…`).
 - [x] Checkbox state persists in localStorage. Verified end-to-end.
 
+## Round 4 (multi-model batch)
+
+- [x] "Export all: every model in family" checkbox: Export all iterates every
+      model in the current family × every queued screenshot (2 shots ×
+      8 Phone models = "Export all (16)"). Preview keeps showing the selected
+      single model by design.
+- [x] Per-model finish matching: the selected finish's colour name is matched
+      on each model ("Black" → Black / Black Titanium on the Pros); models
+      without it fall back to their first variant (17 Pro → Cosmic Orange,
+      iPhone Air → Cloud White). Vary mode cycles each model's own finishes
+      from that matched start.
+- [x] Verified: colour match across all 8 phone models, full-size renders per
+      model with distinct rims, filenames carry model + colour, vary+multi
+      combinations, checkbox persistence.
+
 ## Decisions / notes
 
 - Frames have transparent screen windows; screenshot is drawn BEHIND the

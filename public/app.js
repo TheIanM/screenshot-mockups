@@ -27,6 +27,7 @@ const state = {
   orientation: 'portrait',
   deviceSizePct: 78,
   varyFrames: false,
+  batchAllModels: false,
   bg: { variant: 0, override: false, color: '#d7dfe9' },
   text: { value: '', pos: 'above', sizePct: 4.5, autoColor: true, color: '#3a4353' },
 };
@@ -38,6 +39,7 @@ const els = {
   browseFolderBtn: $('browseFolderBtn'), folderInput: $('folderInput'),
   fileInput: $('fileInput'), msg: $('msg'), queue: $('queue'), swatches: $('swatches'),
   varyFramesChk: $('varyFramesChk'),
+  batchAllModelsChk: $('batchAllModelsChk'),
   bgOverrideChk: $('bgOverrideChk'), bgOverrideColor: $('bgOverrideColor'),
   deviceSize: $('deviceSize'), rescanBtn: $('rescanBtn'),
   textInput: $('textInput'), textPosSeg: $('textPosSeg'), textSize: $('textSize'),
@@ -116,6 +118,7 @@ function saveSettings() {
       text: state.text,
       deviceSizePct: state.deviceSizePct,
       varyFrames: state.varyFrames,
+      batchAllModels: state.batchAllModels,
       preset: els.presetSel.value,
       customW: els.customW.value,
       customH: els.customH.value,
@@ -135,6 +138,10 @@ function applySavedSettings() {
   if (typeof s.varyFrames === 'boolean') {
     state.varyFrames = s.varyFrames;
     els.varyFramesChk.checked = s.varyFrames;
+  }
+  if (typeof s.batchAllModels === 'boolean') {
+    state.batchAllModels = s.batchAllModels;
+    els.batchAllModelsChk.checked = s.batchAllModels;
   }
   if (s.orientation === 'portrait' || s.orientation === 'landscape') {
     state.orientation = s.orientation;
@@ -209,14 +216,19 @@ function buildVariantOptions() {
   if ([...els.variantSel.options].some((o) => o.value === prev)) els.variantSel.value = prev;
 }
 
-// Vary mode: queue item i gets the selected finish, then the following ones
-// in dropdown order, cycling. Vary off: everything uses the selected finish.
-function variantForItem(i) {
-  if (!state.varyFrames) return currentVariant();
-  const list = orderedVariants();
-  if (!list.length) return currentVariant();
-  const start = list.findIndex((v) => v.url === els.variantSel.value);
-  return list[(start === -1 ? 0 : start + i) % list.length];
+// Frame finish for queue item i on model m (defaults to the selected model):
+// starts from the selected finish's colour on that model — first variant if
+// the model doesn't have it — and cycles through that model's finishes in
+// vary mode. Vary off: every item uses the colour-matched finish.
+function variantForItem(i, m = currentModel()) {
+  if (!m) return null;
+  const sel = currentVariant();
+  const colour = sel ? sel.label.split(' - ')[0] : null;
+  const list = m.variants.filter((v) => v.orientation === state.orientation);
+  const pool = list.length ? list : m.variants;
+  let start = pool.findIndex((v) => colour && v.label.startsWith(colour + ' - '));
+  if (start === -1) start = 0;
+  return state.varyFrames ? pool[(start + i) % pool.length] : pool[start];
 }
 
 function setOrientationSeg(o) {
@@ -258,6 +270,11 @@ els.deviceSize.addEventListener('input', () => {
 els.varyFramesChk.addEventListener('change', () => {
   state.varyFrames = els.varyFramesChk.checked;
   renderPreview();
+  saveSettings();
+});
+els.batchAllModelsChk.addEventListener('change', () => {
+  state.batchAllModels = els.batchAllModelsChk.checked;
+  buildQueueUI();
   saveSettings();
 });
 // Re-walk frames/ without a server restart, keeping the current selection
@@ -542,8 +559,9 @@ function buildQueueUI() {
     b.append(x);
     els.queue.append(b);
   });
+  const perShot = state.batchAllModels ? currentFamily()?.models.length || 1 : 1;
   els.exportAllBtn.hidden = state.queue.length < 2;
-  els.exportAllBtn.textContent = `Export all (${state.queue.length})`;
+  els.exportAllBtn.textContent = `Export all (${state.queue.length * perShot})`;
 }
 
 els.browseBtn.addEventListener('click', () => els.fileInput.click());
@@ -809,10 +827,10 @@ function renderExportCanvas(frame = state.frame) {
   return c;
 }
 
-function mockupFilename(w, h, variant) {
+function mockupFilename(w, h, variant, model = currentModel()) {
   const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'frame';
-  const parts = ['mockup', slug(currentModel()?.name || '')];
-  if (variant) parts.push(slug(variant.label)); // vary mode: colour in the filename
+  const parts = ['mockup', slug(model?.name || '')];
+  if (variant) parts.push(slug(variant.label)); // vary/multi-model: colour in the filename
   if (state.screenshot) parts.push(slug(state.screenshot.name.replace(/\.(png|jpe?g)$/i, '')));
   else parts.push(slug(currentVariant()?.label || ''));
   return `${parts.join('-')}-${w}x${h}.png`;
@@ -846,26 +864,31 @@ els.exportBtn.addEventListener('click', () => {
   msg(`Exported ${w}×${h} PNG`, 'ok');
 });
 
-// One download per queued screenshot; settings stay locked while each
-// screenshot's own colors drive the background. With vary mode on, each item
-// also gets its own frame colour. Small delay between downloads so browsers
-// treat them as separate files.
+// One download per queued screenshot — per selected model, or per every
+// model in the family with multi-model batch on. Settings stay locked while
+// each screenshot's own colors drive the background; vary mode also cycles
+// each model's finishes. Small delay between downloads so browsers treat
+// them as separate files.
 els.exportAllBtn.addEventListener('click', async () => {
   const { w, h } = exportDims();
   els.exportAllBtn.disabled = true;
-  for (let i = 0; i < state.queue.length; i++) {
-    setActive(i);
-    let variant;
-    let frame = state.frame;
-    if (state.varyFrames) {
-      variant = variantForItem(i);
-      if (variant) frame = (await getFrame(variant.url)) || state.frame;
+  const models = state.batchAllModels
+    ? currentFamily()?.models || []
+    : [currentModel()].filter(Boolean);
+  let n = 0;
+  for (const m of models) {
+    for (let i = 0; i < state.queue.length; i++) {
+      setActive(i);
+      const variant = variantForItem(i, m);
+      const frame = (await getFrame(variant.url)) || state.frame;
+      const nameVariant = state.varyFrames || state.batchAllModels ? variant : undefined;
+      downloadCanvas(renderExportCanvas(frame), mockupFilename(w, h, nameVariant, m));
+      n++;
+      await new Promise((r) => setTimeout(r, 300));
     }
-    downloadCanvas(renderExportCanvas(frame), mockupFilename(w, h, variant));
-    await new Promise((r) => setTimeout(r, 300));
   }
   els.exportAllBtn.disabled = false;
-  msg(`Exported ${state.queue.length} PNGs at ${w}×${h}`, 'ok');
+  msg(`Exported ${n} PNGs at ${w}×${h}`, 'ok');
 });
 
 els.copyBtn.addEventListener('click', async () => {
