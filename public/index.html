@@ -10,7 +10,12 @@
 <main>
   <aside id="sidebar">
     <h1>Screenshot Mockups</h1>
+    <div class="seg" id="modeSeg">
+      <button type="button" data-mode="mockup" class="active">Mockups</button>
+      <button type="button" data-mode="flatten">Flatten PNG</button>
+    </div>
 
+    <div id="mockupPanel">
     <section>
       <h2>Screenshot</h2>
       <div id="dropzone">
@@ -100,10 +105,34 @@
         <button id="exportAllBtn" type="button" hidden>Export all</button>
       </div>
     </section>
+    </div>
+
+    <div id="flattenPanel" hidden>
+      <section>
+        <h2>PNG</h2>
+        <div id="flattenDrop">
+          <span>Drop a PNG here</span>
+          <span class="or">or</span>
+          <button id="flattenBrowse" type="button">Browse…</button>
+        </div>
+        <input type="file" id="flattenInput" accept="image/png" hidden>
+        <p id="flattenMsg" class="msg"></p>
+      </section>
+      <section>
+        <h2>Background colour</h2>
+        <input type="color" id="flattenColor" value="#ffffff">
+        <p class="hint-line">Transparent areas are merged onto this colour.</p>
+      </section>
+      <section>
+        <button id="flattenBtn" type="button" class="primary" disabled>Flatten &amp; download</button>
+        <p class="hint-line" id="flattenInfo">The saved file has no alpha channel.</p>
+      </section>
+    </div>
   </aside>
 
   <section id="stage">
     <canvas id="preview"></canvas>
+    <canvas id="flattenPreview" hidden></canvas>
   </section>
 </main>
 <script src="app.js"></script>

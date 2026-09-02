@@ -7,6 +7,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -80,6 +81,51 @@ function buildManifest() {
 
 let MANIFEST = buildManifest();
 
+// --- minimal PNG encoder for truecolor (colour type 2, NO alpha channel) ---
+// Canvas exports are always RGBA, so the browser sends raw RGB pixels here
+// and gets back a PNG with the alpha channel physically absent from the file.
+
+const CRC_TABLE = [...Array(256)].map((_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const t = Buffer.from(type, 'ascii');
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([t, data])));
+  return Buffer.concat([len, t, data, crc]);
+}
+
+function encodeRgbPng(rgb, width, height) {
+  const stride = width * 3;
+  const raw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (stride + 1)] = 0; // filter: None
+    rgb.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // colour type: truecolor, no alpha
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', zlib.deflateSync(raw, { level: 6 })),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
 function send(res, code, body, type) {
   res.writeHead(code, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) });
   res.end(body);
@@ -105,6 +151,34 @@ const server = http.createServer((req, res) => {
     console.log('Frames rescanned:', MANIFEST.families.reduce(
       (n, f) => n + f.models.reduce((m, mod) => m + mod.variants.length, 0), 0), 'frames');
     return send(res, 200, JSON.stringify(MANIFEST), MIME['.json']);
+  }
+
+  // Flatten endpoint: browser sends raw RGB pixels (base64) after merging a
+  // PNG onto a background colour; we re-encode as truecolor PNG (no alpha).
+  if (url === '/api/png' && req.method === 'POST') {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 96 * 1024 * 1024) req.destroy(); // ~64MP worth of RGB
+      else chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        const { width, height, data } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        const bytes = Buffer.byteLength(data || '', 'base64');
+        if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1
+            || width * height > 64e6 || bytes !== width * height * 3) {
+          throw new Error('dimensions/payload mismatch');
+        }
+        const body = encodeRgbPng(Buffer.from(data, 'base64'), width, height);
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': body.length });
+        res.end(body);
+      } catch (e) {
+        send(res, 400, 'Bad request: ' + e.message, 'text/plain');
+      }
+    });
+    return;
   }
 
   if (url.startsWith('/frames/')) {

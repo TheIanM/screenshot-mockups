@@ -78,6 +78,25 @@ Zero dependencies: Node static server + client-side Canvas.
       model with distinct rims, filenames carry model + colour, vary+multi
       combinations, checkbox persistence.
 
+## Round 5 (Flatten PNG mode)
+
+- [x] Mode switcher (Mockups | Flatten PNG) at the top of the sidebar; panels
+      and stage canvas toggle per mode. Mockup stage drag-drop is inert in
+      flatten mode.
+- [x] Flatten: drop/browse a PNG → preview over chosen background colour
+      (default white) → "Flatten & download" merges onto the colour, strips
+      alpha bytes client-side, and POSTs raw RGB to `POST /api/png`, which
+      re-encodes as truecolor PNG (colour type 2, zlib + hand-rolled CRC32).
+      Rationale: canvas `toBlob` PNGs are ALWAYS RGBA-encoded, so the alpha
+      channel would survive a client-only export.
+- [x] Verified: `file` reports the output as "8-bit/color RGB, non-interlaced"
+      (was RGBA), server validation rejects dimension/payload mismatches
+      (400), previously-transparent screen window reads white, 1359×2736
+      round-trip at full resolution.
+- [x] Bug found in browser test: flatten panel's `hidden` attribute was never
+      toggled (CSS-only switching couldn't override the UA stylesheet) —
+      setMode now toggles it.
+
 ## Decisions / notes
 
 - Frames have transparent screen windows; screenshot is drawn BEHIND the

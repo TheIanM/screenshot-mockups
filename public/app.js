@@ -19,6 +19,7 @@ const PRESETS = [
 const DEFAULT_BASE = '#8aa2c8';
 
 const state = {
+  mode: 'mockup',   // 'mockup' | 'flatten'
   frame: null,      // { img, w, h, screenRect: {x,y,w,h,radius}, url }
   screenshot: null, // active queue item's image: { img, w, h, name }
   palette: [],      // hex strings, dominant first (active screenshot's)
@@ -48,6 +49,10 @@ const els = {
   customW: $('customW'), customH: $('customH'), exportBtn: $('exportBtn'),
   copyBtn: $('copyBtn'), exportAllBtn: $('exportAllBtn'),
   preview: $('preview'),
+  modeSeg: $('modeSeg'), flattenDrop: $('flattenDrop'), flattenBrowse: $('flattenBrowse'),
+  flattenInput: $('flattenInput'), flattenMsg: $('flattenMsg'), flattenColor: $('flattenColor'),
+  flattenBtn: $('flattenBtn'), flattenInfo: $('flattenInfo'), flattenPreview: $('flattenPreview'),
+  flattenPanel: $('flattenPanel'),
 };
 
 let manifest = []; // [{ name, models: [{ name, variants: [{ label, url, w, h, orientation }] }] }]
@@ -569,14 +574,141 @@ els.browseFolderBtn.addEventListener('click', () => els.folderInput.click());
 els.fileInput.addEventListener('change', () => { addFiles(els.fileInput.files); els.fileInput.value = ''; });
 els.folderInput.addEventListener('change', () => { addFiles(els.folderInput.files); els.folderInput.value = ''; });
 for (const zone of [els.dropzone, $('stage')]) {
-  zone.addEventListener('dragover', (e) => { e.preventDefault(); els.dropzone.classList.add('drag'); });
+  zone.addEventListener('dragover', (e) => {
+    if (state.mode !== 'mockup') return;
+    e.preventDefault();
+    els.dropzone.classList.add('drag');
+  });
   zone.addEventListener('dragleave', () => els.dropzone.classList.remove('drag'));
   zone.addEventListener('drop', (e) => {
+    if (state.mode !== 'mockup') return;
     e.preventDefault();
     els.dropzone.classList.remove('drag');
     addFiles(e.dataTransfer.files);
   });
 }
+
+/* ---------- flatten PNG mode ---------- */
+
+const flatten = { img: null, w: 0, h: 0, name: '' };
+
+function setMode(mode) {
+  state.mode = mode;
+  document.body.classList.toggle('flatten', mode === 'flatten');
+  for (const b of els.modeSeg.children) b.classList.toggle('active', b.dataset.mode === mode);
+  els.flattenPanel.hidden = mode !== 'flatten';
+  els.preview.hidden = mode === 'flatten';
+  els.flattenPreview.hidden = mode !== 'flatten';
+}
+
+els.modeSeg.addEventListener('click', (e) => {
+  const m = e.target.dataset?.mode;
+  if (m) setMode(m);
+});
+
+function setFlattenImage(file) {
+  if (!file) return;
+  if (file.type !== 'image/png') {
+    els.flattenMsg.textContent = 'Only PNG files carry an alpha channel — flatten is for PNGs.';
+    els.flattenMsg.className = 'msg error';
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    flatten.img = img;
+    flatten.w = img.naturalWidth;
+    flatten.h = img.naturalHeight;
+    flatten.name = file.name;
+    els.flattenBtn.disabled = false;
+    els.flattenInfo.textContent = `${flatten.w} × ${flatten.h} px → saved PNG has no alpha channel`;
+    els.flattenMsg.textContent = `Loaded ${file.name}`;
+    els.flattenMsg.className = 'msg ok';
+    renderFlattenPreview();
+  };
+  img.onerror = () => {
+    els.flattenMsg.textContent = 'Could not decode that image.';
+    els.flattenMsg.className = 'msg error';
+  };
+  img.src = url;
+}
+
+function renderFlattenPreview() {
+  const cv = els.flattenPreview;
+  if (!flatten.img) return;
+  const k = Math.min(1, 1000 / Math.max(flatten.w, flatten.h));
+  cv.width = Math.round(flatten.w * k);
+  cv.height = Math.round(flatten.h * k);
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = els.flattenColor.value;
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(flatten.img, 0, 0, cv.width, cv.height);
+}
+
+els.flattenBrowse.addEventListener('click', () => els.flattenInput.click());
+els.flattenInput.addEventListener('change', () => {
+  setFlattenImage(els.flattenInput.files[0]);
+  els.flattenInput.value = '';
+});
+els.flattenDrop.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  els.flattenDrop.classList.add('drag');
+});
+els.flattenDrop.addEventListener('dragleave', () => els.flattenDrop.classList.remove('drag'));
+els.flattenDrop.addEventListener('drop', (e) => {
+  e.preventDefault();
+  els.flattenDrop.classList.remove('drag');
+  setFlattenImage(e.dataTransfer.files[0]);
+});
+els.flattenColor.addEventListener('input', renderFlattenPreview);
+
+// Merge onto the background colour, strip the alpha bytes, and let the
+// server re-encode as truecolor PNG — canvas exports are always RGBA, so
+// this is the only way the saved file is truly alpha-free.
+els.flattenBtn.addEventListener('click', async () => {
+  if (!flatten.img) return;
+  els.flattenBtn.disabled = true;
+  els.flattenMsg.textContent = 'Flattening…';
+  els.flattenMsg.className = 'msg';
+  try {
+    const c = document.createElement('canvas');
+    c.width = flatten.w;
+    c.height = flatten.h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = els.flattenColor.value;
+    ctx.fillRect(0, 0, flatten.w, flatten.h);
+    ctx.drawImage(flatten.img, 0, 0);
+    const d = ctx.getImageData(0, 0, flatten.w, flatten.h).data;
+    const rgb = new Uint8Array(flatten.w * flatten.h * 3);
+    for (let i = 0, j = 0; i < d.length; i += 4, j += 3) {
+      rgb[j] = d[i];
+      rgb[j + 1] = d[i + 1];
+      rgb[j + 2] = d[i + 2];
+    }
+    let bin = '';
+    for (let i = 0; i < rgb.length; i += 8192) {
+      bin += String.fromCharCode(...rgb.subarray(i, i + 8192));
+    }
+    const res = await fetch('/api/png', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ width: flatten.w, height: flatten.h, data: btoa(bin) }),
+    });
+    if (!res.ok) throw new Error('server responded ' + res.status);
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = flatten.name.replace(/\.png$/i, '') + '-flattened.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    els.flattenMsg.textContent = 'Flattened PNG downloaded — alpha channel removed';
+    els.flattenMsg.className = 'msg ok';
+  } catch {
+    els.flattenMsg.textContent = 'Flatten failed — is the server running?';
+    els.flattenMsg.className = 'msg error';
+  }
+  els.flattenBtn.disabled = false;
+});
 
 /* ---------- background ---------- */
 
