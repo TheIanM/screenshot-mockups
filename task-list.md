@@ -133,8 +133,19 @@ IMG_1337-flattened.png, accepted example 2622x1206bb.png):
 - [x] Added forced Portrait / Landscape groups to the resize dropdown
   (values prefixed p:/l: bypass orientation auto-match). Verified: portrait
   source → forced 2868×1320 with side padding.
-- [ ] User: retry after deleting all attached IAP screenshots; try landscape
-  target; if still failing, the file is provably valid → contact ASC support.
+- [x] CONFIRMED diagnosis: the original of the accepted IAP screenshot is
+  "Simulator Screenshot - iPhone 17 Pro" — 2622×1206 LANDSCAPE, 8-bit RGBA
+  (with alpha!). Across all six files examined, orientation is a perfect
+  discriminator: landscape = accepted, portrait = rejected, regardless of
+  size, alpha, or bit depth. The IAP validator wants landscape.
+- [x] Generated ready-to-upload files from IMG_1337-flattened.png:
+  ~/Desktop/IMG_1337-2868x1320-landscape.png and
+  ~/Desktop/IMG_1337-2622x1206-landscape.png (white-padded, RGB, no alpha).
+- [ ] User: delete all previously attached IAP screenshots ("one or more"
+  implies the whole set is re-validated), upload one landscape file; if
+  still rejected, contact ASC support — the files are provably valid.
+- [ ] Long-term: retake the IAP screenshot with the simulator rotated to
+  landscape (Cmd+→) so it's natively landscape with no padding bars.
 
 ## Decisions / notes
 
