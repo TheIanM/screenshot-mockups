@@ -126,26 +126,35 @@ IMG_1337-flattened.png, accepted example 2622x1206bb.png):
   of one or more screenshots are wrong". Both files verified byte-perfect
   (exact listed sizes, 8-bit RGB, no alpha), so the files comply with the
   published spec.
-- Open theories: (1) "one or MORE screenshots" — stale attached screenshots
-  on the IAP failing re-validation on every save; delete all attached first.
-  (2) Orientation — the only ASC-accepted IAP screenshot for this user is
-  landscape 2622×1206 (different app); all rejected attempts are portrait.
+- Open theories: superseded by the evidence table below. Both orientations
+  and all file variations have been rejected at least once on the water
+  bottle app; all acceptances are landscape on WILDxCARD.
+- Evidence table (accepted ✅ / rejected ❌):
+  IMG_1337 raw        1290×2796 portrait 16-RGB  no-alpha  ❌ (water bottle)
+  IMG_1337 flattened  1290×2796 portrait  8-RGB  no-alpha  ❌ (water bottle)
+  ...-1320x2868 flat  1320×2868 portrait  8-RGB  no-alpha  ❌ (water bottle)
+  ...-1206x2622 flat  1206×2622 portrait  8-RGB  no-alpha  ❌ (water bottle)
+  Simulator shot      2622×1206 landscape 8-RGBA yes      ❌ (water bottle)
+  IAP-View.png        2796×1290 landscape 8-RGBA yes      ✅ (WILDxCARD)
+  2622x1206bb.png     2622×1206 landscape 8-RGBA yes      ✅ (WILDxCARD, ASC-stored)
 - [x] Added forced Portrait / Landscape groups to the resize dropdown
   (values prefixed p:/l: bypass orientation auto-match). Verified: portrait
   source → forced 2868×1320 with side padding.
-- [x] CONFIRMED diagnosis: the original of the accepted IAP screenshot is
-  "Simulator Screenshot - iPhone 17 Pro" — 2622×1206 LANDSCAPE, 8-bit RGBA
-  (with alpha!). Across all six files examined, orientation is a perfect
-  discriminator: landscape = accepted, portrait = rejected, regardless of
-  size, alpha, or bit depth. The IAP validator wants landscape.
-- [x] Generated ready-to-upload files from IMG_1337-flattened.png:
-  ~/Desktop/IMG_1337-2868x1320-landscape.png and
-  ~/Desktop/IMG_1337-2622x1206-landscape.png (white-padded, RGB, no alpha).
-- [ ] User: delete all previously attached IAP screenshots ("one or more"
-  implies the whole set is re-validated), upload one landscape file; if
-  still rejected, contact ASC support — the files are provably valid.
-- [ ] Long-term: retake the IAP screenshot with the simulator rotated to
-  landscape (Cmd+→) so it's natively landscape with no padding bars.
+- [x] New accepted data point: IAP-View.png (WILDxCARD, original of an
+  accepted IAP screenshot) = 2796×1290 LANDSCAPE, 8-bit RGBA with alpha,
+  native iPhone capture (same iCCP/cICP/pHYs chunk fingerprint as IMG_1337).
+  Accepted set is now three-for-three landscape-with-alpha; the water bottle
+  app has rejected 6 files spanning both orientations, 4 sizes, 16/8-bit,
+  alpha and no alpha. Next diagnostic: upload a known-accepted file
+  (IAP-View.png or 2622x1206bb.png) to the water bottle IAP — its result
+  cleanly splits "app/IAP state problem" from "size-set mismatch".
+- [ ] Decisive experiment for user: upload the known-good bb.png itself to
+  the water bottle IAP. If even that fails → app/IAP state or ASC-side
+  issue: delete all attached screenshots on the IAP, try another browser,
+  else contact ASC support (matches forum thread 841154). Also check what
+  triggers the error: immediately on file pick vs on save of the IAP.
+  And confirm which display sizes the water bottle app's own screenshot
+  set uses.
 
 ## Decisions / notes
 
