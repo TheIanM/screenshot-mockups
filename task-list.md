@@ -120,6 +120,22 @@ IMG_1337-flattened.png, accepted example 2622x1206bb.png):
       colour. Filename gains output dims. Verified: 1290×2796 alpha source →
       1206×2622 8-bit RGB output, content + padding correct.
 
+## Round 7 (IAP rejection continues)
+
+- User tried 1320×2868 and 1206×2622 flattened files — still "The dimensions
+  of one or more screenshots are wrong". Both files verified byte-perfect
+  (exact listed sizes, 8-bit RGB, no alpha), so the files comply with the
+  published spec.
+- Open theories: (1) "one or MORE screenshots" — stale attached screenshots
+  on the IAP failing re-validation on every save; delete all attached first.
+  (2) Orientation — the only ASC-accepted IAP screenshot for this user is
+  landscape 2622×1206 (different app); all rejected attempts are portrait.
+- [x] Added forced Portrait / Landscape groups to the resize dropdown
+  (values prefixed p:/l: bypass orientation auto-match). Verified: portrait
+  source → forced 2868×1320 with side padding.
+- [ ] User: retry after deleting all attached IAP screenshots; try landscape
+  target; if still failing, the file is provably valid → contact ASC support.
+
 ## Decisions / notes
 
 - Frames have transparent screen windows; screenshot is drawn BEHIND the

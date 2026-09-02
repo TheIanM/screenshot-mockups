@@ -632,15 +632,19 @@ function setFlattenImage(file) {
   img.src = url;
 }
 
-// Target dims for the optional ASC resize: landscape images get landscape
-// targets, portrait images portrait targets.
+// Target dims for the optional ASC resize. Values may be prefixed "p:" or
+// "l:" to force portrait/landscape output regardless of the image; unprefixed
+// values match the image orientation.
 function flattenTargetDims() {
-  const v = els.flattenResize.value;
-  if (!v) return null;
-  let [w, h] = v.split('x').map(Number);
-  const landscapeImg = flatten.w > flatten.h;
-  if (landscapeImg && w < h) [w, h] = [h, w];
-  if (!landscapeImg && w > h) [w, h] = [h, w];
+  const raw = els.flattenResize.value;
+  if (!raw) return null;
+  const forced = /^[pl]:/.test(raw);
+  let [w, h] = raw.replace(/^[pl]:/, '').split('x').map(Number);
+  if (!forced) {
+    const landscapeImg = flatten.w > flatten.h;
+    if (landscapeImg && w < h) [w, h] = [h, w];
+    if (!landscapeImg && w > h) [w, h] = [h, w];
+  }
   return { w, h };
 }
 

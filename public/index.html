@@ -128,12 +128,24 @@
         <label>App Store Connect size
           <select id="flattenResize">
             <option value="">Original size</option>
-            <option value="1320x2868">iPhone 6.9" — 1320×2868</option>
-            <option value="1290x2796">iPhone 6.9" alt — 1290×2796</option>
-            <option value="1206x2622">iPhone 6.3" — 1206×2622</option>
-            <option value="1179x2556">iPhone 6.3" alt — 1179×2556</option>
-            <option value="1170x2532">iPhone 6.1" — 1170×2532</option>
-            <option value="2064x2752">iPad 13" — 2064×2752</option>
+            <optgroup label="Auto (match image orientation)">
+              <option value="1320x2868">iPhone 6.9" — 1320×2868</option>
+              <option value="1290x2796">iPhone 6.9" alt — 1290×2796</option>
+              <option value="1206x2622">iPhone 6.3" — 1206×2622</option>
+              <option value="1179x2556">iPhone 6.3" alt — 1179×2556</option>
+              <option value="1170x2532">iPhone 6.1" — 1170×2532</option>
+              <option value="2064x2752">iPad 13" — 2064×2752</option>
+            </optgroup>
+            <optgroup label="Portrait (forced)">
+              <option value="p:1320x2868">iPhone 6.9" — 1320×2868</option>
+              <option value="p:1290x2796">iPhone 6.9" alt — 1290×2796</option>
+              <option value="p:1206x2622">iPhone 6.3" — 1206×2622</option>
+            </optgroup>
+            <optgroup label="Landscape (forced)">
+              <option value="l:2868x1320">iPhone 6.9" — 2868×1320</option>
+              <option value="l:2796x1290">iPhone 6.9" alt — 2796×1290</option>
+              <option value="l:2622x1206">iPhone 6.3" — 2622×1206</option>
+            </optgroup>
           </select>
         </label>
         <p class="hint-line">IAP review screenshots must match a display size the app supports. Landscape images get landscape targets automatically.</p>
