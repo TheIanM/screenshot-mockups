@@ -97,6 +97,29 @@ Zero dependencies: Node static server + client-side Canvas.
       toggled (CSS-only switching couldn't override the UA stylesheet) —
       setMode now toggles it.
 
+## Round 6 (IAP rejection diagnosis + resize to ASC sizes)
+
+Diagnosis of IAP review screenshot rejection (files: IMG_1337.PNG raw,
+IMG_1337-flattened.png, accepted example 2622x1206bb.png):
+
+- Raw file: 1290×2796, 16-bit RGB (colour type 2, depth 16) — NO alpha.
+  Flattened: same dims, 8-bit RGB — NO alpha. Alpha was never the problem.
+- Apple's own stored copy of an ACCEPTED IAP screenshot (2622×1206 "bb"
+  file) is even RGBA — alpha isn't what triggers rejection.
+- 1290×2796 IS a listed 6.9" spec per Apple's screenshot specifications page,
+  but the IAP review screenshot must match a spec THE APP supports; size
+  mismatches produce the dimensions rejection. Accepted example is 6.3"
+  (2622×1206).
+- TODO for user: check the exact ASC error text and which display size the
+  water bottle app's screenshot set uses.
+
+- [x] Resize dropdown in Flatten mode: exact ASC sizes (6.9" 1320×2868,
+      6.9" alt 1290×2796, 6.3" 1206×2622, 6.3" alt 1179×2556, 6.1"
+      1170×2532, iPad 13" 2064×2752); landscape images auto-swap to the
+      landscape target. Scale-to-fit + centre, padded with the background
+      colour. Filename gains output dims. Verified: 1290×2796 alpha source →
+      1206×2622 8-bit RGB output, content + padding correct.
+
 ## Decisions / notes
 
 - Frames have transparent screen windows; screenshot is drawn BEHIND the

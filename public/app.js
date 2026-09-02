@@ -52,7 +52,7 @@ const els = {
   modeSeg: $('modeSeg'), flattenDrop: $('flattenDrop'), flattenBrowse: $('flattenBrowse'),
   flattenInput: $('flattenInput'), flattenMsg: $('flattenMsg'), flattenColor: $('flattenColor'),
   flattenBtn: $('flattenBtn'), flattenInfo: $('flattenInfo'), flattenPreview: $('flattenPreview'),
-  flattenPanel: $('flattenPanel'),
+  flattenPanel: $('flattenPanel'), flattenResize: $('flattenResize'),
 };
 
 let manifest = []; // [{ name, models: [{ name, variants: [{ label, url, w, h, orientation }] }] }]
@@ -621,7 +621,6 @@ function setFlattenImage(file) {
     flatten.h = img.naturalHeight;
     flatten.name = file.name;
     els.flattenBtn.disabled = false;
-    els.flattenInfo.textContent = `${flatten.w} × ${flatten.h} px → saved PNG has no alpha channel`;
     els.flattenMsg.textContent = `Loaded ${file.name}`;
     els.flattenMsg.className = 'msg ok';
     renderFlattenPreview();
@@ -633,16 +632,47 @@ function setFlattenImage(file) {
   img.src = url;
 }
 
+// Target dims for the optional ASC resize: landscape images get landscape
+// targets, portrait images portrait targets.
+function flattenTargetDims() {
+  const v = els.flattenResize.value;
+  if (!v) return null;
+  let [w, h] = v.split('x').map(Number);
+  const landscapeImg = flatten.w > flatten.h;
+  if (landscapeImg && w < h) [w, h] = [h, w];
+  if (!landscapeImg && w > h) [w, h] = [h, w];
+  return { w, h };
+}
+
+function updateFlattenInfo(ow, oh) {
+  els.flattenInfo.textContent = flatten.w
+    ? `${flatten.w} × ${flatten.h} px source → ${ow} × ${oh} px output, no alpha channel`
+    : 'The saved file has no alpha channel.';
+}
+
 function renderFlattenPreview() {
   const cv = els.flattenPreview;
   if (!flatten.img) return;
-  const k = Math.min(1, 1000 / Math.max(flatten.w, flatten.h));
-  cv.width = Math.round(flatten.w * k);
-  cv.height = Math.round(flatten.h * k);
+  const t = flattenTargetDims();
+  const ow = t ? t.w : flatten.w;
+  const oh = t ? t.h : flatten.h;
+  const k = Math.min(1, 1000 / Math.max(ow, oh));
+  cv.width = Math.round(ow * k);
+  cv.height = Math.round(oh * k);
   const ctx = cv.getContext('2d');
   ctx.fillStyle = els.flattenColor.value;
   ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.drawImage(flatten.img, 0, 0, cv.width, cv.height);
+  if (t) {
+    // Scale to fit the target and centre; the tiny remainder is padding in
+    // the background colour (aspect differences between specs are <1%).
+    const s = Math.min(cv.width / flatten.w, cv.height / flatten.h);
+    const dw = flatten.w * s;
+    const dh = flatten.h * s;
+    ctx.drawImage(flatten.img, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+  } else {
+    ctx.drawImage(flatten.img, 0, 0, cv.width, cv.height);
+  }
+  updateFlattenInfo(ow, oh);
 }
 
 els.flattenBrowse.addEventListener('click', () => els.flattenInput.click());
@@ -661,25 +691,37 @@ els.flattenDrop.addEventListener('drop', (e) => {
   setFlattenImage(e.dataTransfer.files[0]);
 });
 els.flattenColor.addEventListener('input', renderFlattenPreview);
+els.flattenResize.addEventListener('change', renderFlattenPreview);
 
-// Merge onto the background colour, strip the alpha bytes, and let the
-// server re-encode as truecolor PNG — canvas exports are always RGBA, so
-// this is the only way the saved file is truly alpha-free.
+// Merge onto the background colour (optionally resizing to an exact ASC
+// spec size), strip the alpha bytes, and let the server re-encode as
+// truecolor PNG — canvas exports are always RGBA, so this is the only way
+// the saved file is truly alpha-free.
 els.flattenBtn.addEventListener('click', async () => {
   if (!flatten.img) return;
   els.flattenBtn.disabled = true;
   els.flattenMsg.textContent = 'Flattening…';
   els.flattenMsg.className = 'msg';
   try {
+    const t = flattenTargetDims();
+    const ow = t ? t.w : flatten.w;
+    const oh = t ? t.h : flatten.h;
     const c = document.createElement('canvas');
-    c.width = flatten.w;
-    c.height = flatten.h;
+    c.width = ow;
+    c.height = oh;
     const ctx = c.getContext('2d');
     ctx.fillStyle = els.flattenColor.value;
-    ctx.fillRect(0, 0, flatten.w, flatten.h);
-    ctx.drawImage(flatten.img, 0, 0);
-    const d = ctx.getImageData(0, 0, flatten.w, flatten.h).data;
-    const rgb = new Uint8Array(flatten.w * flatten.h * 3);
+    ctx.fillRect(0, 0, ow, oh);
+    if (t) {
+      const s = Math.min(ow / flatten.w, oh / flatten.h);
+      const dw = flatten.w * s;
+      const dh = flatten.h * s;
+      ctx.drawImage(flatten.img, (ow - dw) / 2, (oh - dh) / 2, dw, dh);
+    } else {
+      ctx.drawImage(flatten.img, 0, 0);
+    }
+    const d = ctx.getImageData(0, 0, ow, oh).data;
+    const rgb = new Uint8Array(ow * oh * 3);
     for (let i = 0, j = 0; i < d.length; i += 4, j += 3) {
       rgb[j] = d[i];
       rgb[j + 1] = d[i + 1];
@@ -692,13 +734,14 @@ els.flattenBtn.addEventListener('click', async () => {
     const res = await fetch('/api/png', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ width: flatten.w, height: flatten.h, data: btoa(bin) }),
+      body: JSON.stringify({ width: ow, height: oh, data: btoa(bin) }),
     });
     if (!res.ok) throw new Error('server responded ' + res.status);
     const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = flatten.name.replace(/\.png$/i, '') + '-flattened.png';
+    const base = flatten.name.replace(/\.png$/i, '');
+    a.download = t ? `${base}-${ow}x${oh}-flattened.png` : `${base}-flattened.png`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     els.flattenMsg.textContent = 'Flattened PNG downloaded — alpha channel removed';
