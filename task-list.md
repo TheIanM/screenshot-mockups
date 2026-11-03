@@ -156,6 +156,22 @@ IMG_1337-flattened.png, accepted example 2622x1206bb.png):
   And confirm which display sizes the water bottle app's own screenshot
   set uses.
 
+## Round 8 (packaging for agents + publish)
+
+- [x] `AGENTS.md`: run instructions + smoke test, full HTTP API contracts
+      (`/api/frames` manifest shape, `/api/rescan`, `/frames/*`, `/api/png`
+      request/response/limits/errors), UI element IDs for browser automation
+      (upload via DataTransfer pattern, all section controls, export presets
+      and filename convention), frames filename convention + rescan, gotchas
+      (HEIC, browser-only compositing, IAP screenshot findings pointer).
+- [x] Smoke-tested the documented commands verbatim: manifest curl returns
+      JSON; POST /api/png 3×2 RGB round trip → 200, "8-bit/color RGB".
+- [x] README points to AGENTS.md for agent usage.
+- [x] Published privately: `gh repo create screenshot-mockups --private`,
+      remote `origin` → git@github.com:TheIanM/screenshot-mockups.git,
+      branch `screenshot-mockups-app` pushed. Frames = 45MB (per-file max
+      ~564KB, well under GitHub limits).
+
 ## Decisions / notes
 
 - Frames have transparent screen windows; screenshot is drawn BEHIND the

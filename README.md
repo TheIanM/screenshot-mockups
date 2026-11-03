@@ -15,6 +15,9 @@ Internal tool with two modes:
 
 Zero dependencies, no build step.
 
+AI agents: see **[AGENTS.md](AGENTS.md)** for run instructions, the HTTP API
+contracts, and UI element IDs for browser automation.
+
 ## Run
 
 ```sh
@@ -33,5 +36,5 @@ folder" button (filenames are parsed as `Model - Colour - Orientation.png`).
 - All compositing happens in the browser via Canvas; uploaded screenshots never
   leave your machine. Flatten mode sends raw pixels to the local server only
   (localhost → localhost) for alpha-free PNG re-encoding.
-- No remote is configured yet. When you want one:
-  `git remote add origin <url> && git push -u origin screenshot-mockups-app`
+- Published privately at
+  [github.com/TheIanM/screenshot-mockups](https://github.com/TheIanM/screenshot-mockups).
