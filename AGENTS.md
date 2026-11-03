@@ -133,7 +133,7 @@ exists or is needed.
 
 Work happens on branch `screenshot-mockups-app`; `main` does not exist yet —
 everything is on the task branch. Remote: `origin` →
-`git@github.com:TheIanM/screenshot-mockups.git`
-(https://github.com/TheIanM/screenshot-mockups, **private**).
+`https://github.com/TheIanM/screenshot-mockups.git`
+(**private**; pushes use the `gh` credential helper — `gh auth setup-git`).
 `task-list.md` documents every feature round and decision; read it before
 changing the compositing or detection logic.
