@@ -97,8 +97,9 @@ Mockups mode — key controls:
   downloads), `#copyBtn` (clipboard).
 - Live preview canvas: `#preview` — WYSIWYG with what exports produce.
 
-Export presets: 1320×2868, 1290×2796, 1284×2778, 2064×2752, 2048×2732
-(+ custom). Orientation follows the selected frame. Filenames:
+Export presets: 1320×2868, 1290×2796, 1284×2778, 2064×2752, 2048×2732,
+Mac: 1440×900, 2560×1600, 2880×1800 (+ custom). Orientation follows the
+selected frame. Filenames:
 `mockup-<model>-[<color>-]<screenshot>-<WxH>.png` (color appears when vary
 mode or multi-model batch is on).
 
@@ -109,7 +110,9 @@ optional `#flattenResize` (exact ASC sizes; option values may be prefixed
 
 ## Adding device frames
 
-Drop PNGs anywhere under `frames/`, named `<Model> - <variant> - <Orientation>.png`
+Drop PNGs anywhere under `frames/` — the first folder level becomes the
+device family (Phones, Watches, iPads, Macs, …). Name files
+`<Model> - <variant> - <Orientation>.png`
 (the manifest parser splits the filename on the first `" - "`), then
 `curl http://localhost:4173/api/rescan` (or click "Rescan frames folder").
 
