@@ -12,6 +12,9 @@ const PRESETS = [
   { name: 'iPhone 6.5" — 1284×2778', w: 1284, h: 2778 },
   { name: 'iPad 13" — 2064×2752', w: 2064, h: 2752 },
   { name: 'iPad 13" alt — 2048×2732', w: 2048, h: 2732 },
+  { name: 'Mac — 1440×900', w: 1440, h: 900 },
+  { name: 'Mac — 2560×1600', w: 2560, h: 1600 },
+  { name: 'Mac — 2880×1800', w: 2880, h: 1800 },
   { name: 'Custom…', custom: true },
 ];
 

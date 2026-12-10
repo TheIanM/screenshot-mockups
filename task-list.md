@@ -172,6 +172,30 @@ IMG_1337-flattened.png, accepted example 2622x1206bb.png):
       branch `screenshot-mockups-app` pushed. Frames = 45MB (per-file max
       ~564KB, well under GitHub limits).
 
+## Round 9 (Mac support)
+
+- [x] New **Macs** device family: copied the user-supplied MacBook Pro 14"
+      Silver bezel PNG into
+      `frames/Macs/MacBook Pro 14-inch/MacBook Pro 14-inch - Silver - Landscape.png`
+      (1930×1270 RGBA). Verified pre-integration that the transparent screen
+      window detects cleanly — flood fill from center gives 1510×992 at
+      (210,139), exactly half the display's native 3024×1964, with no leak
+      through the notch; saneRect accepts it. No code changes needed for
+      detection.
+- [x] Mac export presets added (Apple's accepted Mac sizes, 16:10):
+      1440×900, 2560×1600, 2880×1800. Presets are landscape-defined; the
+      Mac frame auto-corrects orientation to landscape via the existing
+      variant-orientation fallback in buildVariantOptions.
+- [x] Browser-verified end to end: Mac-sized upload auto-flips orientation
+      to landscape, Macs family/model/variant wire up, all three Mac presets
+      export their exact dimensions (1440×900 / 2560×1600 / 2880×1800),
+      composite renders with the notch overlaying the screenshot correctly,
+      background derives from the screenshot. Visual check done.
+- Note: the frame is an @1x asset — screenshots composite at half native
+  resolution, which is fine for mockups. More Mac finishes/models can be
+  added by dropping more bezels into frames/Macs/ following the same name
+  convention.
+
 ## Decisions / notes
 
 - Frames have transparent screen windows; screenshot is drawn BEHIND the
